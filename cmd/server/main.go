@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"os"
 	"os/signal"
@@ -34,9 +35,6 @@ var (
 
 func main() {
 	config.PrintBuild(os.Stdout, buildVersion, buildDate, buildCommit)
-	if err := logger.Initialize("info"); err != nil {
-		panic(err)
-	}
 	if err := run(); err != nil {
 		os.Exit(1)
 	}
@@ -45,38 +43,45 @@ func main() {
 func run() error {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT, syscall.SIGQUIT)
 	defer stop()
+	shutdownLogger, err := logger.Initialize(ctx, "avatar-service", "info")
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "ошибка инициализации логера: %v\n", err)
+		return err
+	}
+	defer shutdownLogger()
 	cfg := &config.ConfigServer{}
 	if err := cfg.Parse(); err != nil {
-		logger.Log.Sugar().Error("ошибка парсинга конфигурации сервера")
+		logger.Log.Error("ошибка парсинга конфигурации сервера")
 		return err
 	}
 	if err := cfg.Validate(); err != nil {
-		logger.Log.Sugar().Errorw("ошибка валидации конфигурации сервера", "error", err)
+		logger.Log.Error("ошибка валидации конфигурации сервера", "error", err)
 		return err
 	}
 	storageDB, err := db.InitDB(cfg.DatabaseDSN)
 	if err != nil {
-		logger.Log.Sugar().Errorw("ошибка инициализации базы данных", "error", err)
+		logger.Log.Error("ошибка инициализации базы данных", "error", err)
 		return err
 	}
 	defer func() { _ = storageDB.Close() }()
 	clientS3, err := s3.NewS3Client(ctx, cfg.S3)
 	if err != nil {
-		logger.Log.Sugar().Errorw("ошибка инициализации S3 клиента", "error", err)
+		logger.Log.Error("ошибка инициализации S3 клиента", "error", err)
 		return err
 	}
 	producer, err := broker.NewProducer(cfg.Kafka.Brokers, cfg.Kafka.Topic)
 	if err != nil {
-		logger.Log.Sugar().Errorw("ошибка инициализации брокера", "error", err)
+		logger.Log.Error("ошибка инициализации брокера", "error", err)
 		return err
 	}
 	defer func() { _ = producer.Close() }()
 	converter := imaging.NewConverter()
 	srvc := service.NewService(storageDB, clientS3, producer, converter)
-	h := handler.NewHandler(srvc, logger.Log.Sugar(), cfg.WebPath)
+	h := handler.NewHandler(srvc, logger.Log, cfg.WebPath)
 	g, gCtx := errgroup.WithContext(ctx)
 	r := chi.NewRouter()
 	r.Use(middleware.Recoverer)
+	r.Use(handler.RequestLogger(logger.Log))
 	c := cors.New(cors.Options{
 		AllowedOrigins:   []string{cfg.Net},
 		AllowedMethods:   []string{"GET", "POST", "DELETE", "OPTIONS"},
@@ -102,13 +107,13 @@ func run() error {
 		r.Delete("/avatars/{avatar_id}", h.ValidateUserID(cfg.SecretKey, h.DeleteAvatar))
 		r.Delete("/users/{user_id}/avatar", h.ValidateUserID(cfg.SecretKey, h.DeleteUserAvatar))
 	})
-	publisher := publisher.NewEventPublisher(storageDB, producer, logger.Log.Sugar(), cfg.PollInterval, cfg.EventLimit)
+	publisher := publisher.NewEventPublisher(storageDB, producer, logger.Log, cfg.PollInterval, cfg.EventLimit)
 	g.Go(func() error {
 		return publisher.Run(gCtx)
 	})
-	serv := server.New(cfg.Net, logger.Log.Sugar(), r)
+	serv := server.New(cfg.Net, logger.Log, r)
 	g.Go(func() error {
-		logger.Log.Sugar().Info("Сервер запущен на ", cfg.Net)
+		logger.Log.Info("Сервер запущен", "addr", cfg.Net)
 		return serv.Run()
 	})
 	g.Go(func() error {
@@ -117,7 +122,7 @@ func run() error {
 		return serv.Stop(context.WithoutCancel(ctx))
 	})
 	if err := g.Wait(); err != nil {
-		logger.Log.Sugar().Errorw("сервер аварийно завершил работу", "err", err)
+		logger.Log.Error("сервер аварийно завершил работу", "err", err)
 		return err
 	}
 	return nil

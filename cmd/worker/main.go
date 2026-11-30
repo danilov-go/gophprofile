@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"os/signal"
 	"syscall"
@@ -24,9 +25,6 @@ var (
 
 func main() {
 	config.PrintBuild(os.Stdout, buildVersion, buildDate, buildCommit)
-	if err := logger.Initialize("info"); err != nil {
-		panic(err)
-	}
 	if err := run(); err != nil {
 		os.Exit(1)
 	}
@@ -35,29 +33,35 @@ func main() {
 func run() error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	shutdownLogger, err := logger.Initialize(ctx, "avatar-worker", "info")
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "ошибка инициализации логера: %v\n", err)
+		return err
+	}
+	defer shutdownLogger()
 	cfg := &config.ConfigWorker{}
 	if err := cfg.Parse(); err != nil {
-		logger.Log.Sugar().Error("ошибка парсинга конфигурации воркера")
+		logger.Log.Error("ошибка парсинга конфигурации воркера")
 		return err
 	}
 	if err := cfg.Validate(); err != nil {
-		logger.Log.Sugar().Errorw("ошибка валидации конфигурации воркера", "error", err)
+		logger.Log.Error("ошибка валидации конфигурации воркера", "error", err)
 		return err
 	}
 	storageDB, err := db.InitDB(cfg.DatabaseDSN)
 	if err != nil {
-		logger.Log.Sugar().Errorw("ошибка инициализации базы данных", "error", err)
+		logger.Log.Error("ошибка инициализации базы данных", "error", err)
 		return err
 	}
 	defer func() { _ = storageDB.Close() }()
 	clientS3, err := s3.NewS3Client(ctx, cfg.S3)
 	if err != nil {
-		logger.Log.Sugar().Errorw("ошибка инициализации S3 клиента", "error", err)
+		logger.Log.Error("ошибка инициализации S3 клиента", "error", err)
 		return err
 	}
 	producer, err := broker.NewProducer(cfg.Kafka.Brokers, cfg.Kafka.Topic+"-dlq")
 	if err != nil {
-		logger.Log.Sugar().Errorw("ошибка инициализации брокера", "error", err)
+		logger.Log.Error("ошибка инициализации брокера", "error", err)
 		return err
 	}
 	config := worker.Config{
@@ -68,13 +72,13 @@ func run() error {
 		RetryDelay: cfg.RetryDelay,
 	}
 	resizer := imaging.NewResizer()
-	w, err := worker.NewWorker(config, storageDB, clientS3, producer, resizer, logger.Log.Sugar())
+	w, err := worker.NewWorker(config, storageDB, clientS3, producer, resizer, logger.Log)
 	if err != nil {
-		logger.Log.Sugar().Errorw("ошибка инициализации воркера", "error", err)
+		logger.Log.Error("ошибка инициализации воркера", "error", err)
 		return err
 	}
 	if err := w.Run(ctx); err != nil && !errors.Is(err, context.Canceled) {
-		logger.Log.Sugar().Errorw("ошибка работы воркера", "error", err)
+		logger.Log.Error("ошибка работы воркера", "error", err)
 		return err
 	}
 	return nil

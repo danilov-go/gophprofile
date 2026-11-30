@@ -12,9 +12,10 @@ import (
 
 // GetUserAvatar возвращает текущую аватарку пользователя.
 func (h *Handler) GetUserAvatar(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
 	userID := chi.URLParam(r, "user_id")
 	if userID == "" {
-		h.writeJSON(w, http.StatusBadRequest, models.ErrorResponse{
+		h.writeJSON(ctx, w, http.StatusBadRequest, models.ErrorResponse{
 			Error:   "Empty userID",
 			Details: "user_id path parameter is required",
 		})
@@ -24,7 +25,7 @@ func (h *Handler) GetUserAvatar(w http.ResponseWriter, r *http.Request) {
 	format := r.URL.Query().Get("format")
 	meta, imageData, err := h.service.GetAvatarByUserID(r.Context(), userID, size, format)
 	if err != nil {
-		h.handleError(w, err)
+		h.handleError(ctx, w, err)
 		return
 	}
 	w.Header().Set("Content-Type", meta.MimeType)
@@ -34,9 +35,10 @@ func (h *Handler) GetUserAvatar(w http.ResponseWriter, r *http.Request) {
 
 // GetAvatar возвращает аватарку.
 func (h *Handler) GetAvatar(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
 	id := chi.URLParam(r, "avatar_id")
 	if id == "" {
-		h.writeJSON(w, http.StatusBadRequest, models.ErrorResponse{
+		h.writeJSON(ctx, w, http.StatusBadRequest, models.ErrorResponse{
 			Error:   "Empty avatarID",
 			Details: "avatar_id path parameter is required",
 		})
@@ -46,7 +48,7 @@ func (h *Handler) GetAvatar(w http.ResponseWriter, r *http.Request) {
 	format := r.URL.Query().Get("format")
 	meta, imageData, err := h.service.GetAvatar(r.Context(), id, size, format)
 	if err != nil {
-		h.handleError(w, err)
+		h.handleError(ctx, w, err)
 		return
 	}
 	w.Header().Set("Content-Type", meta.MimeType)

@@ -3,13 +3,13 @@ package worker
 import (
 	"context"
 	"encoding/json"
+	"log/slog"
 	"testing"
 	"time"
 
 	"github.com/IBM/sarama"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
-	"go.uber.org/zap/zaptest"
 
 	"github.com/danilov-go/gophprofile/internal/models"
 	"github.com/danilov-go/gophprofile/internal/worker/mocks"
@@ -118,7 +118,7 @@ func TestWorker_ConsumeClaim(t *testing.T) {
 				s3:         s3,
 				producer:   producer,
 				resizer:    resizer,
-				logger:     zaptest.NewLogger(t).Sugar(),
+				logger:     slog.New(slog.DiscardHandler),
 				maxRetries: 1,
 				retryDelay: time.Millisecond,
 			}
