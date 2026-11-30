@@ -3,13 +3,12 @@ package handler_test
 import (
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"testing"
-
-	"go.uber.org/zap/zaptest"
 
 	"github.com/danilov-go/gophprofile/internal/handler/mocks"
 
@@ -34,7 +33,7 @@ var (
 )
 
 func TestHandler_GetForm(t *testing.T) {
-	logger := zaptest.NewLogger(t).Sugar()
+	logger := slog.New(slog.DiscardHandler)
 	testDir := t.TempDir()
 	expHTML := "<html><body>Upload Form</body></html>"
 	require.NoError(t, os.WriteFile(filepath.Join(testDir, "index.html"), []byte(expHTML), 0o600))
@@ -48,7 +47,7 @@ func TestHandler_GetForm(t *testing.T) {
 }
 
 func TestHandler_GetGallery(t *testing.T) {
-	logger := zaptest.NewLogger(t).Sugar()
+	logger := slog.New(slog.DiscardHandler)
 	testDir := t.TempDir()
 	expHTML := "<html><body>Gallery</body></html>"
 	require.NoError(t, os.WriteFile(filepath.Join(testDir, "gallery.html"), []byte(expHTML), 0o600))
@@ -106,7 +105,7 @@ func TestHandler_Health(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			logger := zaptest.NewLogger(t).Sugar()
+			logger := slog.New(slog.DiscardHandler)
 			svc := mocks.NewMockService(t)
 			svc.On("Health", mock.Anything).Return(tt.healthResp).Once()
 			h := handler.NewHandler(svc, logger, "")

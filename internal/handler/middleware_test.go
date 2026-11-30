@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -11,7 +12,6 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"go.uber.org/zap/zaptest"
 
 	"github.com/danilov-go/gophprofile/internal/auth"
 	"github.com/danilov-go/gophprofile/internal/handler"
@@ -88,7 +88,7 @@ func TestHandler_ValidateUserID(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			logger := zaptest.NewLogger(t).Sugar()
+			logger := slog.New(slog.DiscardHandler)
 			svc := mocks.NewMockService(t)
 			if tt.setupMock != nil {
 				tt.setupMock(svc)

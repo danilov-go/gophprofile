@@ -3,15 +3,12 @@ package handler
 
 import (
 	"context"
+	"log/slog"
 	"net/http"
 	"path/filepath"
 
 	"github.com/danilov-go/gophprofile/internal/models"
 )
-
-type log interface {
-	Errorw(msg string, keysAndValues ...any)
-}
 
 // Service определяет методы взаимодействия с бизнес логикой.
 type Service interface {
@@ -30,11 +27,11 @@ type Service interface {
 type Handler struct {
 	webPath string
 	service Service
-	logger  log
+	logger  *slog.Logger
 }
 
 // NewHandler возвращает новый экземпляр Handler.
-func NewHandler(service Service, l log, webPath string) *Handler {
+func NewHandler(service Service, l *slog.Logger, webPath string) *Handler {
 	return &Handler{
 		webPath: webPath,
 		service: service,
@@ -54,10 +51,11 @@ func (h *Handler) GetGallery(w http.ResponseWriter, r *http.Request) {
 
 // HealthHandler проверяет состояние сервиса.
 func (h *Handler) Health(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
 	resp := h.service.Health(r.Context())
 	if resp.DB != "ok" || resp.S3 != "ok" || resp.Broker != "ok" {
-		h.writeJSON(w, http.StatusServiceUnavailable, resp)
+		h.writeJSON(ctx, w, http.StatusServiceUnavailable, resp)
 		return
 	}
-	h.writeJSON(w, http.StatusOK, resp)
+	h.writeJSON(ctx, w, http.StatusOK, resp)
 }

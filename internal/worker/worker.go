@@ -4,16 +4,13 @@ package worker
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"time"
 
 	"github.com/IBM/sarama"
 
 	"github.com/danilov-go/gophprofile/internal/models"
 )
-
-type log interface {
-	Errorw(msg string, keysAndValues ...any)
-}
 
 // Storage определяет методы взаимодействия с хранилищем метаданных аватарок.
 type Storage interface {
@@ -55,13 +52,13 @@ type Worker struct {
 	producer      Producer
 	consumerGroup sarama.ConsumerGroup
 	topic         string
-	logger        log
+	logger        *slog.Logger
 	maxRetries    int
 	retryDelay    time.Duration
 }
 
 // NewWorker создает новый экземпляр Worker.
-func NewWorker(cfg Config, repo Storage, s3 S3, p Producer, resizer Resizer, l log) (*Worker, error) {
+func NewWorker(cfg Config, repo Storage, s3 S3, p Producer, resizer Resizer, l *slog.Logger) (*Worker, error) {
 	config := sarama.NewConfig()
 	config.Consumer.Group.Rebalance.GroupStrategies = []sarama.BalanceStrategy{sarama.NewBalanceStrategyRoundRobin()}
 	config.Consumer.Offsets.Initial = sarama.OffsetOldest
@@ -90,7 +87,7 @@ func (w *Worker) Run(ctx context.Context) error {
 			if errors.Is(err, context.Canceled) {
 				return nil
 			}
-			w.logger.Errorw("ошибка consumer group", "error", err)
+			w.logger.ErrorContext(ctx, "ошибка consumer group", "error", err)
 		}
 		if ctx.Err() != nil {
 			return nil

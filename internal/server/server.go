@@ -4,22 +4,19 @@ package server
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"net/http"
 	"time"
 )
 
-type log interface {
-	Infow(msg string, keysAndValues ...any)
-}
-
 // Server определяет конфигурацию HTTP-сервера.
 type Server struct {
 	Server *http.Server
-	Logger log
+	Logger *slog.Logger
 }
 
 // New создает новый экземпляр Server.
-func New(port string, l log, r http.Handler) *Server {
+func New(port string, l *slog.Logger, r http.Handler) *Server {
 	server := &http.Server{
 		Addr:              port,
 		Handler:           r,

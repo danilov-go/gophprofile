@@ -2,6 +2,7 @@ package handler_test
 
 import (
 	"context"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -9,7 +10,6 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
-	"go.uber.org/zap/zaptest"
 
 	"github.com/danilov-go/gophprofile/internal/handler"
 	"github.com/danilov-go/gophprofile/internal/handler/mocks"
@@ -79,7 +79,7 @@ func TestHandler_GetUserAvatar(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			logger := zaptest.NewLogger(t).Sugar()
+			logger := slog.New(slog.DiscardHandler)
 			svc := mocks.NewMockService(t)
 			if tt.setupMocks != nil {
 				tt.setupMocks(svc)
@@ -165,7 +165,7 @@ func TestHandler_GetAvatar(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			logger := zaptest.NewLogger(t).Sugar()
+			logger := slog.New(slog.DiscardHandler)
 			svc := mocks.NewMockService(t)
 			if tt.setupMocks != nil {
 				tt.setupMocks(svc)

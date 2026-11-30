@@ -3,12 +3,12 @@ package publisher
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
-	"go.uber.org/zap/zaptest"
 
 	"github.com/danilov-go/gophprofile/internal/models"
 	"github.com/danilov-go/gophprofile/internal/publisher/mocks"
@@ -68,7 +68,7 @@ func TestEventPublisher_Publish(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			storage := mocks.NewMockStorage(t)
 			producer := mocks.NewMockProducer(t)
-			logger := zaptest.NewLogger(t).Sugar()
+			logger := slog.New(slog.DiscardHandler)
 			tt.setupMock(storage, producer)
 			publisher := NewEventPublisher(storage, producer, logger, 10*time.Millisecond, 50)
 			publisher.Publish(context.Background())
@@ -79,7 +79,7 @@ func TestEventPublisher_Publish(t *testing.T) {
 func TestEventPublisher_Run(t *testing.T) {
 	storage := mocks.NewMockStorage(t)
 	producer := mocks.NewMockProducer(t)
-	logger := zaptest.NewLogger(t).Sugar()
+	logger := slog.New(slog.DiscardHandler)
 	storage.EXPECT().GetEvents(mock.Anything, 50).Return(nil, nil).Maybe()
 	publisher := NewEventPublisher(storage, producer, logger, 10*time.Millisecond, 50)
 	ctx, cancel := context.WithTimeout(context.Background(), 35*time.Millisecond)
