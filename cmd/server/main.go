@@ -13,13 +13,17 @@ import (
 	"github.com/go-chi/chi/v5/middleware"
 	"github.com/go-chi/httprate"
 	"github.com/rs/cors"
+	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
 	"golang.org/x/sync/errgroup"
+
+	"github.com/prometheus/client_golang/prometheus/promhttp"
 
 	"github.com/danilov-go/gophprofile/internal/broker"
 	"github.com/danilov-go/gophprofile/internal/config"
 	"github.com/danilov-go/gophprofile/internal/handler"
 	"github.com/danilov-go/gophprofile/internal/imaging"
 	"github.com/danilov-go/gophprofile/internal/logger"
+	"github.com/danilov-go/gophprofile/internal/metrics"
 	"github.com/danilov-go/gophprofile/internal/publisher"
 	"github.com/danilov-go/gophprofile/internal/repository/db"
 	"github.com/danilov-go/gophprofile/internal/repository/s3"
@@ -43,12 +47,18 @@ func main() {
 func run() error {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT, syscall.SIGQUIT)
 	defer stop()
-	shutdownLogger, err := logger.Initialize(ctx, "avatar-service", "info")
+	shutdownLogger, err := logger.Initialize(ctx, "info")
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "ошибка инициализации логера: %v\n", err)
 		return err
 	}
 	defer shutdownLogger()
+	shutdownMetrics, err := metrics.InitMetrics(ctx)
+	if err != nil {
+		logger.Log.Error("ошибка инициализации метрик", "error", err)
+		return err
+	}
+	defer shutdownMetrics()
 	cfg := &config.ConfigServer{}
 	if err := cfg.Parse(); err != nil {
 		logger.Log.Error("ошибка парсинга конфигурации сервера")
@@ -81,31 +91,37 @@ func run() error {
 	g, gCtx := errgroup.WithContext(ctx)
 	r := chi.NewRouter()
 	r.Use(middleware.Recoverer)
+	r.Use(otelhttp.NewMiddleware("http-server"))
 	r.Use(handler.RequestLogger(logger.Log))
-	c := cors.New(cors.Options{
-		AllowedOrigins:   []string{cfg.Net},
-		AllowedMethods:   []string{"GET", "POST", "DELETE", "OPTIONS"},
-		AllowedHeaders:   []string{"Accept", "Content-Type", "Authorization"},
-		ExposedHeaders:   []string{"ETag"},
-		AllowCredentials: false,
-		MaxAge:           300,
+	r.Group(func(r chi.Router) {
+		r.Handle("/metrics", promhttp.Handler())
 	})
-	r.Use(c.Handler)
-	r.Use(middleware.ClientIPFromRemoteAddr)
-	r.Use(httprate.LimitBy(100, time.Minute, func(r *http.Request) (string, error) {
-		return httprate.CanonicalizeIP(middleware.GetClientIP(r.Context())), nil
-	}))
-	r.Get("/web/upload", h.GetForm)
-	r.Get("/web/gallery/{user_id}", h.GetGallery)
-	r.Get("/health", h.Health)
-	r.Route("/api/v1", func(r chi.Router) {
-		r.Get("/avatars/{avatar_id}", h.GetAvatar)
-		r.Get("/avatars/{avatar_id}/metadata", h.GetAvatarMetadata)
-		r.Get("/users/{user_id}/avatar", h.GetUserAvatar)
-		r.Get("/users/{user_id}/avatars", h.GetUserAvatars)
-		r.Post("/avatars", h.ValidateUserID(cfg.SecretKey, h.UploadAvatar))
-		r.Delete("/avatars/{avatar_id}", h.ValidateUserID(cfg.SecretKey, h.DeleteAvatar))
-		r.Delete("/users/{user_id}/avatar", h.ValidateUserID(cfg.SecretKey, h.DeleteUserAvatar))
+	r.Group(func(r chi.Router) {
+		c := cors.New(cors.Options{
+			AllowedOrigins:   []string{cfg.Net},
+			AllowedMethods:   []string{"GET", "POST", "DELETE", "OPTIONS"},
+			AllowedHeaders:   []string{"Accept", "Content-Type", "Authorization"},
+			ExposedHeaders:   []string{"ETag"},
+			AllowCredentials: false,
+			MaxAge:           300,
+		})
+		r.Use(c.Handler)
+		r.Use(middleware.ClientIPFromRemoteAddr)
+		r.Use(httprate.LimitBy(100, time.Minute, func(r *http.Request) (string, error) {
+			return httprate.CanonicalizeIP(middleware.GetClientIP(r.Context())), nil
+		}))
+		r.Get("/web/upload", h.GetForm)
+		r.Get("/web/gallery/{user_id}", h.GetGallery)
+		r.Get("/health", h.Health)
+		r.Route("/api/v1", func(r chi.Router) {
+			r.Get("/avatars/{avatar_id}", h.GetAvatar)
+			r.Get("/avatars/{avatar_id}/metadata", h.GetAvatarMetadata)
+			r.Get("/users/{user_id}/avatar", h.GetUserAvatar)
+			r.Get("/users/{user_id}/avatars", h.GetUserAvatars)
+			r.Post("/avatars", h.ValidateUserID(cfg.SecretKey, h.UploadAvatar))
+			r.Delete("/avatars/{avatar_id}", h.ValidateUserID(cfg.SecretKey, h.DeleteAvatar))
+			r.Delete("/users/{user_id}/avatar", h.ValidateUserID(cfg.SecretKey, h.DeleteUserAvatar))
+		})
 	})
 	publisher := publisher.NewEventPublisher(storageDB, producer, logger.Log, cfg.PollInterval, cfg.EventLimit)
 	g.Go(func() error {

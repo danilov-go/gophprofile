@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 
+	"github.com/danilov-go/gophprofile/internal/metrics"
 	"github.com/danilov-go/gophprofile/internal/models"
 )
 
@@ -35,5 +36,9 @@ func (s *Service) deleteAvatar(ctx context.Context, meta models.Avatar, actorUse
 			s3Keys = append(s3Keys, thumbKey)
 		}
 	}
-	return s.storage.Delete(ctx, meta.ID, s3Keys)
+	if err := s.storage.Delete(ctx, meta.ID, s3Keys); err != nil {
+		return err
+	}
+	metrics.ObserveSize(ctx, meta.UserID, -meta.SizeBytes)
+	return nil
 }

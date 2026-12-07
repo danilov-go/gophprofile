@@ -33,7 +33,7 @@ func main() {
 func run() error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	shutdownLogger, err := logger.Initialize(ctx, "avatar-worker", "info")
+	shutdownLogger, err := logger.Initialize(ctx, "info")
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "ошибка инициализации логера: %v\n", err)
 		return err

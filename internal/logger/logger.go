@@ -13,14 +13,13 @@ import (
 	"go.opentelemetry.io/otel/exporters/otlp/otlplog/otlploggrpc"
 	sdklog "go.opentelemetry.io/otel/sdk/log"
 	"go.opentelemetry.io/otel/sdk/resource"
-	semconv "go.opentelemetry.io/otel/semconv/v1.26.0"
 )
 
 // Log является глобальным экземпляром логера.
 var Log *slog.Logger = slog.New(slog.DiscardHandler)
 
 // Initialize инициализирует глобальный логер с заданным уровнем.
-func Initialize(ctx context.Context, serviceName, level string) (func(), error) {
+func Initialize(ctx context.Context, level string) (func(), error) {
 	var lvl slog.Level
 	if err := lvl.UnmarshalText([]byte(strings.ToUpper(level))); err != nil {
 		return nil, err
@@ -32,9 +31,6 @@ func Initialize(ctx context.Context, serviceName, level string) (func(), error) 
 	res, err := resource.New(ctx,
 		resource.WithFromEnv(),
 		resource.WithTelemetrySDK(),
-		resource.WithAttributes(
-			semconv.ServiceNameKey.String(serviceName),
-		),
 	)
 	if err != nil {
 		return nil, err
@@ -45,10 +41,8 @@ func Initialize(ctx context.Context, serviceName, level string) (func(), error) 
 	)
 	otel.SetLoggerProvider(loggerProvider)
 	stdoutHandler := slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: lvl})
-	otelHandler := otelslog.NewHandler(serviceName, otelslog.WithLoggerProvider(loggerProvider))
-	sl := slog.New(slog.NewMultiHandler(stdoutHandler, otelHandler)).With(
-		slog.String("service", serviceName),
-	)
+	otelHandler := otelslog.NewHandler("gophprofile", otelslog.WithLoggerProvider(loggerProvider))
+	sl := slog.New(slog.NewMultiHandler(stdoutHandler, otelHandler))
 	Log = sl
 	slog.SetDefault(sl)
 	shutdown := func() {

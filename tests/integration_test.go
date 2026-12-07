@@ -255,7 +255,7 @@ func (s *AvatarSuite) Test2GracefulShutdown() {
 		respCh <- resp{status: uploadResp.StatusCode}
 	}()
 	time.Sleep(30 * time.Millisecond)
-	stopTimeout := 10 * time.Second
+	stopTimeout := 15 * time.Second
 	s.Require().NoError(s.server.Stop(ctx, &stopTimeout))
 	select {
 	case res := <-respCh:

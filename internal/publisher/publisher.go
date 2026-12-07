@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/danilov-go/gophprofile/internal/metrics"
 	"github.com/danilov-go/gophprofile/internal/models"
 )
 
@@ -75,5 +76,6 @@ func (p *EventPublisher) Publish(ctx context.Context) {
 			p.logger.ErrorContext(ctx, "ошибка обновления статуса события", "error", err)
 			return
 		}
+		metrics.ObserveQueue(ctx, -1)
 	}
 }

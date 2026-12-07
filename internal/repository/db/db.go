@@ -13,6 +13,7 @@ import (
 	_ "github.com/golang-migrate/migrate/v4/source/file"
 	_ "github.com/jackc/pgx/v5/stdlib"
 
+	"github.com/danilov-go/gophprofile/internal/metrics"
 	"github.com/danilov-go/gophprofile/internal/models"
 )
 
@@ -52,6 +53,12 @@ func InitDB(ps string) (*storageDB, error) {
 		return nil, err
 	}
 	if err := m.Up(); err != nil && !errors.Is(err, migrate.ErrNoChange) {
+		if closeErr := db.Close(); closeErr != nil {
+			return nil, errors.Join(err, closeErr)
+		}
+		return nil, err
+	}
+	if err := metrics.ObserveDB(db); err != nil {
 		if closeErr := db.Close(); closeErr != nil {
 			return nil, errors.Join(err, closeErr)
 		}
@@ -110,7 +117,11 @@ func (s *storageDB) Save(ctx context.Context, meta models.Avatar) error {
 	if _, err := queryEvent.ExecContext(ctx, models.EventTypeUpload, meta.ID, event); err != nil {
 		return err
 	}
-	return tx.Commit()
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	metrics.ObserveQueue(ctx, 1)
+	return nil
 }
 
 // Get возвращает метаданные аватарки из базы данных.
@@ -186,7 +197,11 @@ func (s *storageDB) Delete(ctx context.Context, id string, keys []string) error 
 	if _, err := insert.ExecContext(ctx, models.EventTypeDelete, id, event); err != nil {
 		return err
 	}
-	return tx.Commit()
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	metrics.ObserveQueue(ctx, 1)
+	return nil
 }
 
 // UpdateProcessingStatus обновляет статус обработки аватарки и ключи миниатюр в базе данных.
