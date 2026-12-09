@@ -40,7 +40,7 @@ func TestWorker_ConsumeClaim(t *testing.T) {
 				imgBytes, thumbBytes := []byte("raw"), []byte("thumb")
 				repo.On("Get", mock.Anything, avatarID).Return(models.Avatar{ID: avatarID, UserID: userID, S3Key: originalKey}, nil).Once()
 				s3.On("Download", mock.Anything, originalKey).Return(imgBytes, nil).Once()
-				resizer.On("Resize", imgBytes).Return([]models.ThumbnailData{{Size: models.SizeSmall, Data: thumbBytes}}, nil).Once()
+				resizer.On("Resize", mock.Anything, imgBytes).Return([]models.ThumbnailData{{Size: models.SizeSmall, Data: thumbBytes}}, nil).Once()
 				s3.On("Upload", mock.Anything, smallKey, thumbBytes).Return(nil).Once()
 				repo.On("UpdateProcessingStatus", mock.Anything, avatarID, models.StatusCompleted, map[models.SizeAvatar]string{models.SizeSmall: smallKey}).Return(nil).Once()
 			},

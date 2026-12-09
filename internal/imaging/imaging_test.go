@@ -40,7 +40,7 @@ func TestResizer_Resize(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			thumbs, err := resizer.Resize(tt.data)
+			thumbs, err := resizer.Resize(t.Context(), tt.data)
 			if tt.expErr != nil {
 				require.ErrorIs(t, err, tt.expErr)
 				assert.Nil(t, thumbs)

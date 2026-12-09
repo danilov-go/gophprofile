@@ -12,8 +12,10 @@ import (
 	"github.com/danilov-go/gophprofile/internal/config"
 	"github.com/danilov-go/gophprofile/internal/imaging"
 	"github.com/danilov-go/gophprofile/internal/logger"
+	"github.com/danilov-go/gophprofile/internal/metrics"
 	"github.com/danilov-go/gophprofile/internal/repository/db"
 	"github.com/danilov-go/gophprofile/internal/repository/s3"
+	"github.com/danilov-go/gophprofile/internal/tracer"
 	"github.com/danilov-go/gophprofile/internal/worker"
 )
 
@@ -39,6 +41,18 @@ func run() error {
 		return err
 	}
 	defer shutdownLogger()
+	shutdownTracer, err := tracer.InitTracerProvider(ctx)
+	if err != nil {
+		logger.Log.Error("ошибка инициализации трейсера", "error", err)
+		return err
+	}
+	defer shutdownTracer()
+	shutdownMetrics, err := metrics.InitMetrics(ctx)
+	if err != nil {
+		logger.Log.Error("ошибка инициализации метрик", "error", err)
+		return err
+	}
+	defer shutdownMetrics()
 	cfg := &config.ConfigWorker{}
 	if err := cfg.Parse(); err != nil {
 		logger.Log.Error("ошибка парсинга конфигурации воркера")
@@ -64,6 +78,7 @@ func run() error {
 		logger.Log.Error("ошибка инициализации брокера", "error", err)
 		return err
 	}
+	defer func() { _ = producer.Close() }()
 	config := worker.Config{
 		Brokers:    cfg.Kafka.Brokers,
 		GroupID:    cfg.Kafka.GroupID,

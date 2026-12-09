@@ -29,6 +29,7 @@ import (
 	"github.com/danilov-go/gophprofile/internal/repository/s3"
 	"github.com/danilov-go/gophprofile/internal/server"
 	"github.com/danilov-go/gophprofile/internal/service"
+	"github.com/danilov-go/gophprofile/internal/tracer"
 )
 
 var (
@@ -53,6 +54,12 @@ func run() error {
 		return err
 	}
 	defer shutdownLogger()
+	shutdownTracer, err := tracer.InitTracerProvider(ctx)
+	if err != nil {
+		logger.Log.Error("ошибка инициализации трейсера", "error", err)
+		return err
+	}
+	defer shutdownTracer()
 	shutdownMetrics, err := metrics.InitMetrics(ctx)
 	if err != nil {
 		logger.Log.Error("ошибка инициализации метрик", "error", err)

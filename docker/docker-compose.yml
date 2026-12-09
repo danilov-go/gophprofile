@@ -46,6 +46,7 @@ services:
     depends_on:
       - postgres
       - minio
+      - kafka
       - otel-collector
 
   worker:
@@ -63,6 +64,13 @@ services:
       - kafka
       - otel-collector
 
+  jaeger:
+    image: jaegertracing/all-in-one:latest
+    ports:
+      - "16686:16686"
+    environment:
+      - COLLECTOR_OTLP_ENABLED=true
+
   otel-collector:
     image: otel/opentelemetry-collector-contrib:latest
     command: ["--config=/etc/otel-collector-config.yml"]
@@ -74,6 +82,7 @@ services:
       - "8889:8889"
     depends_on:
       - opensearch
+      - jaeger
 
   prometheus:
     image: prom/prometheus:latest
@@ -126,6 +135,7 @@ services:
     depends_on:
       - opensearch
       - prometheus
+      - jaeger
 
 volumes:
   postgres_data:

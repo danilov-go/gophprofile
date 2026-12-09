@@ -20,7 +20,7 @@ func (w *Worker) HandleUploadEvent(ctx context.Context, event models.AvatarUploa
 	if err != nil {
 		return err
 	}
-	thumbnailData, err := w.resizer.Resize(imageData)
+	thumbnailData, err := w.resizer.Resize(ctx, imageData)
 	if err != nil {
 		_ = w.repo.UpdateProcessingStatus(ctx, event.AvatarID, models.StatusFailed, nil)
 		return err

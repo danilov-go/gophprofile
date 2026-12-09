@@ -27,7 +27,7 @@ type S3 interface {
 
 // Resizer определяет методы для создания миниатюр изображений.
 type Resizer interface {
-	Resize(imageData []byte) ([]models.ThumbnailData, error)
+	Resize(ctx context.Context, imageData []byte) ([]models.ThumbnailData, error)
 }
 
 // Producer определяет методы отправки необработанных событий в очередь ошибок.

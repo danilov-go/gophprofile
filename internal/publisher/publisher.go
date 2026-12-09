@@ -9,6 +9,7 @@ import (
 
 	"github.com/danilov-go/gophprofile/internal/metrics"
 	"github.com/danilov-go/gophprofile/internal/models"
+	"github.com/danilov-go/gophprofile/internal/tracer"
 )
 
 // Storage определяет методы взаимодействия с хранилищем.
@@ -66,16 +67,17 @@ func (p *EventPublisher) Publish(ctx context.Context) {
 		return
 	}
 	for _, event := range events {
-		if err := p.producer.Send(ctx, event.AvatarID, event.EventType, event.Payload); err != nil {
+		eventCtx := tracer.Unmarshal(ctx, event.Payload)
+		if err := p.producer.Send(eventCtx, event.AvatarID, event.EventType, event.Payload); err != nil {
 			if !errors.Is(err, context.Canceled) {
-				p.logger.ErrorContext(ctx, "ошибка отправки события", "error", err)
+				p.logger.ErrorContext(eventCtx, "ошибка отправки события", "error", err)
 			}
 			return
 		}
-		if err := p.storage.UpdateEventStatus(ctx, event.ID); err != nil {
-			p.logger.ErrorContext(ctx, "ошибка обновления статуса события", "error", err)
+		if err := p.storage.UpdateEventStatus(eventCtx, event.ID); err != nil {
+			p.logger.ErrorContext(eventCtx, "ошибка обновления статуса события", "error", err)
 			return
 		}
-		metrics.ObserveQueue(ctx, -1)
+		metrics.ObserveQueue(eventCtx, -1)
 	}
 }

@@ -5,21 +5,28 @@ receivers:
         endpoint: 0.0.0.0:4317
       http:
         endpoint: 0.0.0.0:4318
+
 processors:
   batch:
-    timeout: 10s
+    timeout: 5s
     send_batch_size: 1024
   resource/add-job:
     attributes:
       - key: job
         from_attribute: service.name
         action: upsert
+
 exporters:
+  otlp/jaeger:
+    endpoint: jaeger:4317
+    tls:
+      insecure: true
+
   opensearch/logs:
     http:
       endpoint: http://opensearch:9200
     logs_index: "otel-logs-%{service.name}"
-    logs_index_fallback: "default"
+    logs_index_fallback: "otel-logs-unknown"
     logs_index_time_format: "yyyy.MM.dd"
     retry_on_failure:
       enabled: true
@@ -28,12 +35,20 @@ exporters:
       max_elapsed_time: 10m
     sending_queue:
       enabled: true
-      num_consumers: 1
-      queue_size: 10
+      num_consumers: 4
+      queue_size: 100
+
   prometheus:
     endpoint: "0.0.0.0:8889"
+
 service:
   pipelines:
+    traces:
+      receivers: [otlp]
+      processors:
+        - resource/add-job
+        - batch
+      exporters: [otlp/jaeger]
     logs:
       receivers: [otlp]
       processors:
