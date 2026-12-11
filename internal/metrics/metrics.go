@@ -51,7 +51,7 @@ func InitMetrics(ctx context.Context) (func(), error) {
 	UploadDuration, err = meter.Float64Histogram("avatars_upload_duration_seconds",
 		metric.WithDescription("Avatar upload duration"),
 		metric.WithUnit("s"),
-		metric.WithExplicitBucketBoundaries(0.01, 0.05, 0.1, 0.5, 1.0),
+		metric.WithExplicitBucketBoundaries(0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10),
 	)
 	if err != nil {
 		return nil, err
