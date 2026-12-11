@@ -2,10 +2,15 @@ package imaging
 
 import (
 	"bytes"
+	"context"
 	"image"
 
 	"github.com/deepteams/webp"
 	"github.com/disintegration/imaging"
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/codes"
+	"go.opentelemetry.io/otel/trace"
 
 	"github.com/danilov-go/gophprofile/internal/models"
 )
@@ -16,9 +21,18 @@ func NewResizer() *Resizer {
 	return &Resizer{}
 }
 
-func (r *Resizer) Resize(imageData []byte) ([]models.ThumbnailData, error) {
+func (r *Resizer) Resize(ctx context.Context, imageData []byte) ([]models.ThumbnailData, error) {
+	_, span := otel.Tracer("gophprofile/resizer").Start(ctx, "Resizer.Resize",
+		trace.WithAttributes(
+			attribute.Int("image.bytes", len(imageData)),
+			attribute.Int("thumbnails.count", len(models.Targets)),
+		),
+	)
+	defer span.End()
 	img, err := imaging.Decode(bytes.NewReader(imageData), imaging.AutoOrientation(true))
 	if err != nil {
+		span.RecordError(err)
+		span.SetStatus(codes.Error, models.ErrInvalidFormat.Error())
 		return nil, models.ErrInvalidFormat
 	}
 	thumbnailData := make([]models.ThumbnailData, 0, len(models.Targets))
@@ -26,6 +40,8 @@ func (r *Resizer) Resize(imageData []byte) ([]models.ThumbnailData, error) {
 		thumb := imaging.Fill(img, target.Width, target.Height, imaging.Center, imaging.Lanczos)
 		var buf bytes.Buffer
 		if err := imaging.Encode(&buf, thumb, imaging.JPEG, imaging.JPEGQuality(85)); err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, err.Error())
 			return nil, err
 		}
 		thumbnailData = append(thumbnailData, models.ThumbnailData{

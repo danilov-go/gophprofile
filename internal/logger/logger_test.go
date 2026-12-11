@@ -1,9 +1,11 @@
 package logger_test
 
 import (
+	"context"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	"github.com/danilov-go/gophprofile/internal/logger"
 )
@@ -27,11 +29,14 @@ func TestInitialize(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			err := logger.Initialize(tt.level)
+			shutdown, err := logger.Initialize(context.Background(), tt.level)
 			if tt.wantErr {
-				assert.Error(t, err)
+				require.Error(t, err)
+				assert.Nil(t, shutdown)
 			} else {
-				assert.NoError(t, err)
+				require.NoError(t, err)
+				require.NotNil(t, shutdown)
+				shutdown()
 			}
 		})
 	}

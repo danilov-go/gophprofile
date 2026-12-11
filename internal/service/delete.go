@@ -3,6 +3,12 @@ package service
 import (
 	"context"
 
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/codes"
+	"go.opentelemetry.io/otel/trace"
+
+	"github.com/danilov-go/gophprofile/internal/metrics"
 	"github.com/danilov-go/gophprofile/internal/models"
 )
 
@@ -25,8 +31,24 @@ func (s *Service) Delete(ctx context.Context, id, userID string) error {
 }
 
 func (s *Service) deleteAvatar(ctx context.Context, meta models.Avatar, actorUserID string) error {
+	var err error
+	ctx, span := otel.Tracer("gophprofile/service").Start(ctx, "Service.DeleteAvatar",
+		trace.WithAttributes(
+			attribute.String("avatar.id", meta.ID),
+			attribute.String("user.id", meta.UserID),
+			attribute.String("actor.user_id", actorUserID),
+		),
+	)
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, err.Error())
+		}
+		span.End()
+	}()
 	if meta.UserID != actorUserID {
-		return models.ErrForbidden
+		err = models.ErrForbidden
+		return err
 	}
 	s3Keys := make([]string, 0, len(meta.ThumbnailS3Keys)+1)
 	s3Keys = append(s3Keys, meta.S3Key)
@@ -35,5 +57,10 @@ func (s *Service) deleteAvatar(ctx context.Context, meta models.Avatar, actorUse
 			s3Keys = append(s3Keys, thumbKey)
 		}
 	}
-	return s.storage.Delete(ctx, meta.ID, s3Keys)
+	span.SetAttributes(attribute.Int("s3.keys_count", len(s3Keys)))
+	if err = s.storage.Delete(ctx, meta.ID, s3Keys); err != nil {
+		return err
+	}
+	metrics.ObserveSize(ctx, meta.UserID, -meta.SizeBytes)
+	return nil
 }

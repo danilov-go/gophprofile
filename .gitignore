@@ -29,3 +29,4 @@
 # Compiled binary
 /app
 .DS_Store
+plugins/
