@@ -14,6 +14,7 @@ import (
 // BaseConfig объединяет общие настройки для сервера и воркера.
 type BaseConfig struct {
 	DatabaseDSN string `env:"DATABASE_DSN,notEmpty"`
+	LogLevel    string `env:"LOG_LEVEL" envDefault:"info"`
 	S3          S3Config
 	Kafka       KafkaConfig
 }

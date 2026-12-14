@@ -10,7 +10,6 @@ import (
 	"go.opentelemetry.io/otel/codes"
 	"go.opentelemetry.io/otel/trace"
 
-	"github.com/danilov-go/gophprofile/internal/metrics"
 	"github.com/danilov-go/gophprofile/internal/models"
 )
 
@@ -31,7 +30,7 @@ func (s *Service) SaveAvatar(ctx context.Context, imageData []byte, userID, file
 			span.SetStatus(codes.Error, err.Error())
 		}
 		span.End()
-		metrics.ObserveUpload(ctx, start, err)
+		s.metrics.ObserveUpload(ctx, start, err)
 	}()
 	if int64(len(imageData)) > models.MaxSize {
 		err = models.ErrFileTooLarge
@@ -73,6 +72,6 @@ func (s *Service) SaveAvatar(ctx context.Context, imageData []byte, userID, file
 		}
 		return models.Avatar{}, err
 	}
-	metrics.ObserveSize(ctx, userID, meta.SizeBytes)
+	s.metrics.ObserveSize(ctx, meta.SizeBytes)
 	return meta, nil
 }

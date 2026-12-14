@@ -19,9 +19,6 @@ type (
 )
 
 func (r *loggingResponseWriter) Write(b []byte) (int, error) {
-	if r.responseData.status == 0 {
-		r.responseData.status = http.StatusOK
-	}
 	size, err := r.ResponseWriter.Write(b)
 	r.responseData.size += size
 	return size, err
@@ -53,7 +50,7 @@ func RequestLogger(log *slog.Logger) func(http.Handler) http.Handler {
 			} else if responseData.status >= http.StatusBadRequest {
 				level = slog.LevelWarn
 			}
-			log.Log(r.Context(), level, "got incoming HTTP request",
+			log.Log(r.Context(), level, "получен входящий HTTP-запрос",
 				"url", r.URL.Path,
 				"method", r.Method,
 				"duration", duration,

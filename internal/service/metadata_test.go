@@ -82,9 +82,8 @@ func TestService_GetMetadata(t *testing.T) {
 			producer := mocks.NewMockProducer(t)
 			converter := mocks.NewMockConverter(t)
 			tt.setupMocks(storage)
-			svc := service.NewService(storage, s3, producer, converter)
+			svc := service.NewService(storage, s3, producer, converter, nil)
 			res, err := svc.GetMetadata(context.Background(), tt.id)
-
 			if tt.expErr != nil {
 				require.ErrorIs(t, err, tt.expErr)
 				assert.Empty(t, res)
@@ -190,8 +189,9 @@ func TestService_GetAvatarsByUserID(t *testing.T) {
 			s3 := mocks.NewMockS3(t)
 			producer := mocks.NewMockProducer(t)
 			converter := mocks.NewMockConverter(t)
+			metrics := mocks.NewMockMetrics(t)
 			tt.setupMocks(storage)
-			svc := service.NewService(storage, s3, producer, converter)
+			svc := service.NewService(storage, s3, producer, converter, metrics)
 			res, err := svc.GetAvatarsByUserID(context.Background(), tt.userID)
 			if tt.expErr != nil {
 				require.ErrorIs(t, err, tt.expErr)

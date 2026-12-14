@@ -7,9 +7,8 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/danilov-go/gophprofile/internal/metrics"
 	"github.com/danilov-go/gophprofile/internal/models"
-	"github.com/danilov-go/gophprofile/internal/tracer"
+	"github.com/danilov-go/gophprofile/internal/observability"
 )
 
 // Storage определяет методы взаимодействия с хранилищем.
@@ -30,16 +29,23 @@ type EventPublisher struct {
 	logger       *slog.Logger
 	pollInterval time.Duration
 	eventLimit   int
+	metrics      Metrics
+}
+
+// Metrics определяет методы записи метрик очереди событий.
+type Metrics interface {
+	ObserveQueue(ctx context.Context, delta int64)
 }
 
 // NewEventPublisher создает новый экземпляр EventPublisher.
-func NewEventPublisher(storage Storage, producer Producer, logger *slog.Logger, interval time.Duration, limit int) *EventPublisher {
+func NewEventPublisher(storage Storage, producer Producer, logger *slog.Logger, interval time.Duration, limit int, m Metrics) *EventPublisher {
 	return &EventPublisher{
 		storage:      storage,
 		producer:     producer,
 		logger:       logger,
 		pollInterval: interval,
 		eventLimit:   limit,
+		metrics:      m,
 	}
 }
 
@@ -67,7 +73,10 @@ func (p *EventPublisher) Publish(ctx context.Context) {
 		return
 	}
 	for _, event := range events {
-		eventCtx := tracer.Unmarshal(ctx, event.Payload)
+		eventCtx, err := observability.Unmarshal(ctx, event.Payload)
+		if err != nil {
+			p.logger.ErrorContext(ctx, "ошибка извлечения контекста трассировки из события", "error", err)
+		}
 		if err := p.producer.Send(eventCtx, event.AvatarID, event.EventType, event.Payload); err != nil {
 			if !errors.Is(err, context.Canceled) {
 				p.logger.ErrorContext(eventCtx, "ошибка отправки события", "error", err)
@@ -78,6 +87,6 @@ func (p *EventPublisher) Publish(ctx context.Context) {
 			p.logger.ErrorContext(eventCtx, "ошибка обновления статуса события", "error", err)
 			return
 		}
-		metrics.ObserveQueue(eventCtx, -1)
+		p.metrics.ObserveQueue(eventCtx, -1)
 	}
 }

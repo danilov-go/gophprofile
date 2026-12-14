@@ -3,6 +3,7 @@ package service
 
 import (
 	"context"
+	"time"
 
 	"github.com/danilov-go/gophprofile/internal/models"
 )
@@ -42,15 +43,23 @@ type Service struct {
 	s3        S3
 	producer  Producer
 	converter Converter
+	metrics   Metrics
+}
+
+// Metrics определяет методы записи метрик сервиса.
+type Metrics interface {
+	ObserveUpload(ctx context.Context, start time.Time, err error)
+	ObserveSize(ctx context.Context, size int64)
 }
 
 // NewService создает новый экземпляр Service.
-func NewService(storage Storage, s3 S3, producer Producer, converter Converter) *Service {
+func NewService(storage Storage, s3 S3, producer Producer, converter Converter, m Metrics) *Service {
 	return &Service{
 		storage:   storage,
 		s3:        s3,
 		producer:  producer,
 		converter: converter,
+		metrics:   m,
 	}
 }
 

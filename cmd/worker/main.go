@@ -11,11 +11,10 @@ import (
 	"github.com/danilov-go/gophprofile/internal/broker"
 	"github.com/danilov-go/gophprofile/internal/config"
 	"github.com/danilov-go/gophprofile/internal/imaging"
-	"github.com/danilov-go/gophprofile/internal/logger"
-	"github.com/danilov-go/gophprofile/internal/metrics"
+
+	"github.com/danilov-go/gophprofile/internal/observability"
 	"github.com/danilov-go/gophprofile/internal/repository/db"
 	"github.com/danilov-go/gophprofile/internal/repository/s3"
-	"github.com/danilov-go/gophprofile/internal/tracer"
 	"github.com/danilov-go/gophprofile/internal/worker"
 )
 
@@ -35,47 +34,52 @@ func main() {
 func run() error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	shutdownLogger, err := logger.Initialize(ctx, "info")
+	cfg := &config.ConfigWorker{}
+	if err := cfg.Parse(); err != nil {
+		fmt.Fprint(os.Stderr, "ошибка парсинга конфигурации воркера")
+		return err
+	}
+	if err := cfg.Validate(); err != nil {
+		fmt.Fprintf(os.Stderr, "ошибка валидации конфигурации воркера: %v\n", err)
+		return err
+	}
+	res, err := observability.NewResource(ctx)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "ошибка инициализации observability: %v\n", err)
+		return err
+	}
+	logger, shutdownLogger, err := observability.NewLogger(ctx, res, cfg.LogLevel)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "ошибка инициализации логера: %v\n", err)
 		return err
 	}
 	defer shutdownLogger()
-	shutdownTracer, err := tracer.InitTracerProvider(ctx)
+	shutdownTracer, err := observability.NewTracer(ctx, res)
 	if err != nil {
-		logger.Log.Error("ошибка инициализации трейсера", "error", err)
+		logger.Error("ошибка инициализации трейсера", "error", err)
 		return err
 	}
 	defer shutdownTracer()
-	shutdownMetrics, err := metrics.InitMetrics(ctx)
+	metrics, shutdownMetrics, err := observability.NewMetrics(ctx, res)
 	if err != nil {
-		logger.Log.Error("ошибка инициализации метрик", "error", err)
+		logger.Error("ошибка инициализации метрик", "error", err)
 		return err
 	}
 	defer shutdownMetrics()
-	cfg := &config.ConfigWorker{}
-	if err := cfg.Parse(); err != nil {
-		logger.Log.Error("ошибка парсинга конфигурации воркера")
-		return err
-	}
-	if err := cfg.Validate(); err != nil {
-		logger.Log.Error("ошибка валидации конфигурации воркера", "error", err)
-		return err
-	}
-	storageDB, err := db.InitDB(cfg.DatabaseDSN)
+	storageDB, err := db.InitDB(cfg.DatabaseDSN, metrics)
 	if err != nil {
-		logger.Log.Error("ошибка инициализации базы данных", "error", err)
+		logger.Error("ошибка инициализации базы данных", "error", err)
 		return err
 	}
 	defer func() { _ = storageDB.Close() }()
 	clientS3, err := s3.NewS3Client(ctx, cfg.S3)
 	if err != nil {
-		logger.Log.Error("ошибка инициализации S3 клиента", "error", err)
+		logger.Error("ошибка инициализации S3 клиента", "error", err)
 		return err
 	}
 	producer, err := broker.NewProducer(cfg.Kafka.Brokers, cfg.Kafka.Topic+"-dlq")
 	if err != nil {
-		logger.Log.Error("ошибка инициализации брокера", "error", err)
+		logger.Error("ошибка инициализации брокера", "error", err)
 		return err
 	}
 	defer func() { _ = producer.Close() }()
@@ -87,13 +91,13 @@ func run() error {
 		RetryDelay: cfg.RetryDelay,
 	}
 	resizer := imaging.NewResizer()
-	w, err := worker.NewWorker(config, storageDB, clientS3, producer, resizer, logger.Log)
+	w, err := worker.NewWorker(config, storageDB, clientS3, producer, resizer, logger.With("component", "worker"))
 	if err != nil {
-		logger.Log.Error("ошибка инициализации воркера", "error", err)
+		logger.Error("ошибка инициализации воркера", "error", err)
 		return err
 	}
 	if err := w.Run(ctx); err != nil && !errors.Is(err, context.Canceled) {
-		logger.Log.Error("ошибка работы воркера", "error", err)
+		logger.Error("ошибка работы воркера", "error", err)
 		return err
 	}
 	return nil

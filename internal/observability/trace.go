@@ -1,4 +1,4 @@
-package tracer
+package observability
 
 import (
 	"context"
@@ -13,15 +13,9 @@ import (
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 )
 
-func InitTracerProvider(ctx context.Context) (func(), error) {
+// NewTracer инициализирует глобальный провайдер трейсов OpenTelemetry.
+func NewTracer(ctx context.Context, res *resource.Resource) (func(), error) {
 	exporter, err := otlptracegrpc.New(ctx)
-	if err != nil {
-		return nil, err
-	}
-	res, err := resource.New(ctx,
-		resource.WithFromEnv(),
-		resource.WithTelemetrySDK(),
-	)
 	if err != nil {
 		return nil, err
 	}
@@ -44,6 +38,7 @@ func InitTracerProvider(ctx context.Context) (func(), error) {
 	}, nil
 }
 
+// Marshal сериализует полезную нагрузку в JSON и добавляет контекст трассировки.
 func Marshal(ctx context.Context, payload any) ([]byte, error) {
 	bytes, err := json.Marshal(payload)
 	if err != nil {
@@ -57,20 +52,21 @@ func Marshal(ctx context.Context, payload any) ([]byte, error) {
 	}
 	var trace map[string]any
 	if err := json.Unmarshal(bytes, &trace); err != nil {
-		return bytes, nil
+		return nil, err
 	}
 	trace["traceparent"] = traceparent
 	return json.Marshal(trace)
 }
 
-func Unmarshal(ctx context.Context, payload []byte) context.Context {
+// Unmarshal извлекает контекст трассировки из JSON.
+func Unmarshal(ctx context.Context, payload []byte) (context.Context, error) {
 	var trace struct {
 		Traceparent string `json:"traceparent"`
 	}
 	if err := json.Unmarshal(payload, &trace); err != nil || trace.Traceparent == "" {
-		return ctx
+		return ctx, err
 	}
 	return otel.GetTextMapPropagator().Extract(ctx, propagation.MapCarrier{
 		"traceparent": trace.Traceparent,
-	})
+	}), nil
 }

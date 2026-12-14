@@ -1,4 +1,4 @@
-package logger_test
+package observability_test
 
 import (
 	"context"
@@ -7,10 +7,13 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/danilov-go/gophprofile/internal/logger"
+	"github.com/danilov-go/gophprofile/internal/observability"
 )
 
-func TestInitialize(t *testing.T) {
+func TestNewLogger(t *testing.T) {
+	ctx := context.Background()
+	res, err := observability.NewResource(ctx)
+	require.NoError(t, err)
 	tests := []struct {
 		name    string
 		level   string
@@ -29,12 +32,14 @@ func TestInitialize(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			shutdown, err := logger.Initialize(context.Background(), tt.level)
+			logger, shutdown, err := observability.NewLogger(ctx, res, tt.level)
 			if tt.wantErr {
 				require.Error(t, err)
+				assert.Nil(t, logger)
 				assert.Nil(t, shutdown)
 			} else {
 				require.NoError(t, err)
+				require.NotNil(t, logger)
 				require.NotNil(t, shutdown)
 				shutdown()
 			}

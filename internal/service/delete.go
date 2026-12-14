@@ -8,7 +8,6 @@ import (
 	"go.opentelemetry.io/otel/codes"
 	"go.opentelemetry.io/otel/trace"
 
-	"github.com/danilov-go/gophprofile/internal/metrics"
 	"github.com/danilov-go/gophprofile/internal/models"
 )
 
@@ -61,6 +60,6 @@ func (s *Service) deleteAvatar(ctx context.Context, meta models.Avatar, actorUse
 	if err = s.storage.Delete(ctx, meta.ID, s3Keys); err != nil {
 		return err
 	}
-	metrics.ObserveSize(ctx, meta.UserID, -meta.SizeBytes)
+	s.metrics.ObserveSize(ctx, -meta.SizeBytes)
 	return nil
 }
