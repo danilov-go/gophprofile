@@ -112,8 +112,9 @@ func TestService_GetAvatar(t *testing.T) {
 			s3 := mocks.NewMockS3(t)
 			producer := mocks.NewMockProducer(t)
 			converter := mocks.NewMockConverter(t)
+			metrics := mocks.NewMockMetrics(t)
 			tt.setupMocks(storage, s3, converter)
-			svc := service.NewService(storage, s3, producer, converter)
+			svc := service.NewService(storage, s3, producer, converter, metrics)
 			meta, data, err := svc.GetAvatar(context.Background(), tt.id, tt.size, tt.format)
 			if tt.expErr != nil {
 				require.ErrorIs(t, err, tt.expErr)
@@ -169,8 +170,9 @@ func TestService_GetAvatarByUserID(t *testing.T) {
 			s3 := mocks.NewMockS3(t)
 			producer := mocks.NewMockProducer(t)
 			converter := mocks.NewMockConverter(t)
+			metrics := mocks.NewMockMetrics(t)
 			tt.setupMocks(storage, s3)
-			svc := service.NewService(storage, s3, producer, converter)
+			svc := service.NewService(storage, s3, producer, converter, metrics)
 			meta, data, err := svc.GetAvatarByUserID(context.Background(), tt.userID, "", "")
 			if tt.expErr != nil {
 				require.ErrorIs(t, err, tt.expErr)

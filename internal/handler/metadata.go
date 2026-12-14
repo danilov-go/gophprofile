@@ -10,9 +10,10 @@ import (
 
 // GetAvatarMetadata возвращает метаданные аватарки.
 func (h *Handler) GetAvatarMetadata(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
 	id := chi.URLParam(r, "avatar_id")
 	if id == "" {
-		h.writeJSON(w, http.StatusBadRequest, models.ErrorResponse{
+		h.writeJSON(ctx, w, http.StatusBadRequest, models.ErrorResponse{
 			Error:   "Empty avatarID",
 			Details: "avatar_id path parameter is required",
 		})
@@ -20,17 +21,18 @@ func (h *Handler) GetAvatarMetadata(w http.ResponseWriter, r *http.Request) {
 	}
 	meta, err := h.service.GetMetadata(r.Context(), id)
 	if err != nil {
-		h.handleError(w, err)
+		h.handleError(ctx, w, err)
 		return
 	}
-	h.writeJSON(w, http.StatusOK, meta)
+	h.writeJSON(ctx, w, http.StatusOK, meta)
 }
 
 // GetUserAvatars возвращает список метаданных всех аватарок пользователя.
 func (h *Handler) GetUserAvatars(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
 	userID := chi.URLParam(r, "user_id")
 	if userID == "" {
-		h.writeJSON(w, http.StatusBadRequest, models.ErrorResponse{
+		h.writeJSON(ctx, w, http.StatusBadRequest, models.ErrorResponse{
 			Error:   "Empty userID",
 			Details: "user_id path parameter is required",
 		})
@@ -38,8 +40,8 @@ func (h *Handler) GetUserAvatars(w http.ResponseWriter, r *http.Request) {
 	}
 	avatars, err := h.service.GetAvatarsByUserID(r.Context(), userID)
 	if err != nil {
-		h.handleError(w, err)
+		h.handleError(ctx, w, err)
 		return
 	}
-	h.writeJSON(w, http.StatusOK, avatars)
+	h.writeJSON(ctx, w, http.StatusOK, avatars)
 }

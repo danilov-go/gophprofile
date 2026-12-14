@@ -8,28 +8,41 @@ import (
 	"errors"
 	"time"
 
+	"github.com/XSAM/otelsql"
 	"github.com/golang-migrate/migrate/v4"
 	"github.com/golang-migrate/migrate/v4/database/postgres"
 	_ "github.com/golang-migrate/migrate/v4/source/file"
 	_ "github.com/jackc/pgx/v5/stdlib"
+	semconv "go.opentelemetry.io/otel/semconv/v1.17.0"
 
 	"github.com/danilov-go/gophprofile/internal/models"
+	"github.com/danilov-go/gophprofile/internal/observability"
 )
 
+// Metrics определяет методы записи метрик базы данных.
+type Metrics interface {
+	ObserveDB(db *sql.DB) error
+	ObserveQueue(ctx context.Context, delta int64)
+}
+
 type storageDB struct {
-	db *sql.DB
+	db      *sql.DB
+	metrics Metrics
 }
 
 // NewStorageDB создает новый экземпляр storageDB.
-func NewStorageDB(sql *sql.DB) *storageDB {
+func NewStorageDB(sqlDB *sql.DB, m Metrics) *storageDB {
 	return &storageDB{
-		db: sql,
+		db:      sqlDB,
+		metrics: m,
 	}
 }
 
 // InitDB инициализирует подключение к базе данных PostgreSQL по переданной строке соединения.
-func InitDB(ps string) (*storageDB, error) {
-	db, err := sql.Open("pgx", ps)
+func InitDB(ps string, m *observability.Metrics) (*storageDB, error) {
+	db, err := otelsql.Open("pgx", ps,
+		otelsql.WithAttributes(semconv.DBSystemPostgreSQL),
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -40,7 +53,7 @@ func InitDB(ps string) (*storageDB, error) {
 		}
 		return nil, err
 	}
-	m, err := migrate.NewWithDatabaseInstance(
+	migrator, err := migrate.NewWithDatabaseInstance(
 		"file://migrations",
 		"postgres",
 		driver,
@@ -51,14 +64,18 @@ func InitDB(ps string) (*storageDB, error) {
 		}
 		return nil, err
 	}
-	if err := m.Up(); err != nil && !errors.Is(err, migrate.ErrNoChange) {
+	if err := migrator.Up(); err != nil && !errors.Is(err, migrate.ErrNoChange) {
 		if closeErr := db.Close(); closeErr != nil {
 			return nil, errors.Join(err, closeErr)
 		}
 		return nil, err
 	}
+	if err := m.ObserveDB(db); err != nil {
+		return nil, errors.Join(err, db.Close())
+	}
 	return &storageDB{
-		db: db,
+		db:      db,
+		metrics: m,
 	}, nil
 }
 
@@ -71,7 +88,7 @@ func (s *storageDB) Save(ctx context.Context, meta models.Avatar) error {
 	if meta.ThumbnailS3Keys == nil {
 		thumbs = []byte("{}")
 	}
-	event, err := json.Marshal(models.AvatarUploadEvent{
+	event, err := observability.Marshal(ctx, models.AvatarUploadEvent{
 		AvatarID: meta.ID,
 		UserID:   meta.UserID,
 		S3Key:    meta.S3Key,
@@ -110,7 +127,11 @@ func (s *storageDB) Save(ctx context.Context, meta models.Avatar) error {
 	if _, err := queryEvent.ExecContext(ctx, models.EventTypeUpload, meta.ID, event); err != nil {
 		return err
 	}
-	return tx.Commit()
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	s.metrics.ObserveQueue(ctx, 1)
+	return nil
 }
 
 // Get возвращает метаданные аватарки из базы данных.
@@ -147,7 +168,7 @@ func (s *storageDB) Get(ctx context.Context, id string) (models.Avatar, error) {
 
 // Delete помечает метаданные аватарки как удаленные в базе данных.
 func (s *storageDB) Delete(ctx context.Context, id string, keys []string) error {
-	event, err := json.Marshal(models.AvatarDeleteEvent{
+	event, err := observability.Marshal(ctx, models.AvatarDeleteEvent{
 		AvatarID: id,
 		S3Keys:   keys,
 	})
@@ -186,7 +207,11 @@ func (s *storageDB) Delete(ctx context.Context, id string, keys []string) error 
 	if _, err := insert.ExecContext(ctx, models.EventTypeDelete, id, event); err != nil {
 		return err
 	}
-	return tx.Commit()
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	s.metrics.ObserveQueue(ctx, 1)
+	return nil
 }
 
 // UpdateProcessingStatus обновляет статус обработки аватарки и ключи миниатюр в базе данных.

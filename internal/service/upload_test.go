@@ -19,7 +19,7 @@ func TestService_SaveAvatar(t *testing.T) {
 		name       string
 		data       []byte
 		mimeType   string
-		setupMocks func(storage *mocks.MockStorage, s3 *mocks.MockS3, converter *mocks.MockConverter)
+		setupMocks func(storage *mocks.MockStorage, s3 *mocks.MockS3, converter *mocks.MockConverter, metrics *mocks.MockMetrics)
 		expErr     error
 		checkRes   func(t *testing.T, res models.Avatar)
 	}{
@@ -27,12 +27,14 @@ func TestService_SaveAvatar(t *testing.T) {
 			name:     "положительный тест",
 			data:     imageData,
 			mimeType: "image/jpeg",
-			setupMocks: func(storage *mocks.MockStorage, s3 *mocks.MockS3, converter *mocks.MockConverter) {
+			setupMocks: func(storage *mocks.MockStorage, s3 *mocks.MockS3, converter *mocks.MockConverter, metrics *mocks.MockMetrics) {
 				converter.On("GetDimensions", imageData).Return(dims, nil).Once()
 				s3.On("Upload", mock.Anything, mock.AnythingOfType("string"), imageData).Return(nil).Once()
 				storage.On("Save", mock.Anything, mock.MatchedBy(func(m models.Avatar) bool {
 					return m.UserID == userID && m.FileName == fileName && m.S3Key == "avatars/"+userID+"/"+m.ID+".jpg"
 				})).Return(nil).Once()
+				metrics.On("ObserveSize", mock.Anything, int64(len(imageData))).Once()
+				metrics.On("ObserveUpload", mock.Anything, mock.Anything, nil).Once()
 			},
 			checkRes: func(t *testing.T, res models.Avatar) {
 				t.Helper()
@@ -53,7 +55,8 @@ func TestService_SaveAvatar(t *testing.T) {
 			name:     "превышен максимальный размер файла",
 			data:     make([]byte, models.MaxSize+1),
 			mimeType: "image/jpeg",
-			setupMocks: func(storage *mocks.MockStorage, s3 *mocks.MockS3, converter *mocks.MockConverter) {
+			setupMocks: func(storage *mocks.MockStorage, s3 *mocks.MockS3, converter *mocks.MockConverter, metrics *mocks.MockMetrics) {
+				metrics.On("ObserveUpload", mock.Anything, mock.Anything, models.ErrFileTooLarge).Once()
 			},
 			expErr: models.ErrFileTooLarge,
 		},
@@ -61,7 +64,8 @@ func TestService_SaveAvatar(t *testing.T) {
 			name:     "неподдерживаемый mimeType",
 			data:     imageData,
 			mimeType: "application/pdf",
-			setupMocks: func(storage *mocks.MockStorage, s3 *mocks.MockS3, converter *mocks.MockConverter) {
+			setupMocks: func(storage *mocks.MockStorage, s3 *mocks.MockS3, converter *mocks.MockConverter, metrics *mocks.MockMetrics) {
+				metrics.On("ObserveUpload", mock.Anything, mock.Anything, models.ErrInvalidFormat).Once()
 			},
 			expErr: models.ErrInvalidFormat,
 		},
@@ -69,8 +73,9 @@ func TestService_SaveAvatar(t *testing.T) {
 			name:     "ошибка получения размеров",
 			data:     imageData,
 			mimeType: "image/jpeg",
-			setupMocks: func(storage *mocks.MockStorage, s3 *mocks.MockS3, converter *mocks.MockConverter) {
+			setupMocks: func(storage *mocks.MockStorage, s3 *mocks.MockS3, converter *mocks.MockConverter, metrics *mocks.MockMetrics) {
 				converter.On("GetDimensions", imageData).Return(models.Dimensions{}, errTest).Once()
+				metrics.On("ObserveUpload", mock.Anything, mock.Anything, errTest).Once()
 			},
 			expErr: errTest,
 		},
@@ -78,9 +83,10 @@ func TestService_SaveAvatar(t *testing.T) {
 			name:     "ошибка S3 при загрузке",
 			data:     imageData,
 			mimeType: "image/jpeg",
-			setupMocks: func(storage *mocks.MockStorage, s3 *mocks.MockS3, converter *mocks.MockConverter) {
+			setupMocks: func(storage *mocks.MockStorage, s3 *mocks.MockS3, converter *mocks.MockConverter, metrics *mocks.MockMetrics) {
 				converter.On("GetDimensions", imageData).Return(dims, nil).Once()
 				s3.On("Upload", mock.Anything, mock.AnythingOfType("string"), imageData).Return(errTest).Once()
+				metrics.On("ObserveUpload", mock.Anything, mock.Anything, errTest).Once()
 			},
 			expErr: errTest,
 		},
@@ -88,11 +94,12 @@ func TestService_SaveAvatar(t *testing.T) {
 			name:     "ошибка БД при сохранении — удаление файла из S3",
 			data:     imageData,
 			mimeType: "image/jpeg",
-			setupMocks: func(storage *mocks.MockStorage, s3 *mocks.MockS3, converter *mocks.MockConverter) {
+			setupMocks: func(storage *mocks.MockStorage, s3 *mocks.MockS3, converter *mocks.MockConverter, metrics *mocks.MockMetrics) {
 				converter.On("GetDimensions", imageData).Return(dims, nil).Once()
 				s3.On("Upload", mock.Anything, mock.AnythingOfType("string"), imageData).Return(nil).Once()
 				storage.On("Save", mock.Anything, mock.AnythingOfType("models.Avatar")).Return(errTest).Once()
 				s3.On("Delete", mock.Anything, mock.AnythingOfType("string")).Return(nil).Once()
+				metrics.On("ObserveUpload", mock.Anything, mock.Anything, errTest).Once()
 			},
 			expErr: errTest,
 		},
@@ -103,8 +110,9 @@ func TestService_SaveAvatar(t *testing.T) {
 			s3 := mocks.NewMockS3(t)
 			producer := mocks.NewMockProducer(t)
 			converter := mocks.NewMockConverter(t)
-			tt.setupMocks(storage, s3, converter)
-			svc := service.NewService(storage, s3, producer, converter)
+			metrics := mocks.NewMockMetrics(t)
+			tt.setupMocks(storage, s3, converter, metrics)
+			svc := service.NewService(storage, s3, producer, converter, metrics)
 			res, err := svc.SaveAvatar(context.Background(), tt.data, userID, fileName, tt.mimeType)
 			if tt.expErr != nil {
 				require.ErrorIs(t, err, tt.expErr)
