@@ -85,3 +85,13 @@ make stop
   ```bash
   make lint
   ```
+
+## Мониторинг и наблюдаемость
+
+Телеметрия (метрики, трейсы, логи) собирается через **OpenTelemetry Collector**:
+
+* **Grafana** (`http://localhost:3000`) — дашборды с метриками сервиса.
+* **Jaeger** (`http://localhost:16686`) — распределённый трейсинг запросов.
+* **OpenSearch Dashboards** (`http://localhost:5601`) — логи с привязкой к `trace_id`.
+* **Prometheus** (`http://localhost:9090`) — метрики.
+* **Alertmanager** (`http://localhost:9093`) — правила алертинга.

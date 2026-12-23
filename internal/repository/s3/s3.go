@@ -7,9 +7,11 @@ import (
 	"io"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
+	awsConfig "github.com/aws/aws-sdk-go-v2/config"
 	"github.com/aws/aws-sdk-go-v2/credentials"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
 	"github.com/aws/aws-sdk-go-v2/service/s3/types"
+	"go.opentelemetry.io/contrib/instrumentation/github.com/aws/aws-sdk-go-v2/otelaws"
 
 	"github.com/danilov-go/gophprofile/internal/config"
 )
@@ -22,14 +24,22 @@ type S3Client struct {
 
 // NewS3Client создаёт новый экземпляр S3Client.
 func NewS3Client(ctx context.Context, cfg config.S3Config) (*S3Client, error) {
-	client := s3.New(s3.Options{
-		Region:       cfg.Region,
-		UsePathStyle: true,
-		Credentials:  credentials.NewStaticCredentialsProvider(cfg.AccessKey, cfg.SecretKey, ""),
-		BaseEndpoint: aws.String(cfg.Endpoint),
+	awsCfg, err := awsConfig.LoadDefaultConfig(ctx,
+		awsConfig.WithRegion(cfg.Region),
+		awsConfig.WithCredentialsProvider(
+			credentials.NewStaticCredentialsProvider(cfg.AccessKey, cfg.SecretKey, ""),
+		),
+	)
+	if err != nil {
+		return nil, err
+	}
+	otelaws.AppendMiddlewares(&awsCfg.APIOptions)
+	client := s3.NewFromConfig(awsCfg, func(o *s3.Options) {
+		o.UsePathStyle = true
+		o.BaseEndpoint = aws.String(cfg.Endpoint)
 	})
 	name := aws.String(cfg.BucketName)
-	_, err := client.CreateBucket(ctx, &s3.CreateBucketInput{
+	_, err = client.CreateBucket(ctx, &s3.CreateBucketInput{
 		Bucket: name,
 	})
 	if err != nil {

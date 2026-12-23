@@ -4,9 +4,11 @@ package publisher
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"time"
 
 	"github.com/danilov-go/gophprofile/internal/models"
+	"github.com/danilov-go/gophprofile/internal/observability"
 )
 
 // Storage определяет методы взаимодействия с хранилищем.
@@ -20,27 +22,30 @@ type Producer interface {
 	Send(ctx context.Context, key string, eventType models.EventType, eventBytes []byte) error
 }
 
-type log interface {
-	Errorw(msg string, keysAndValues ...any)
-}
-
 // EventPublisher публикует события из базы данных в Kafka.
 type EventPublisher struct {
 	storage      Storage
 	producer     Producer
-	logger       log
+	logger       *slog.Logger
 	pollInterval time.Duration
 	eventLimit   int
+	metrics      Metrics
+}
+
+// Metrics определяет методы записи метрик очереди событий.
+type Metrics interface {
+	ObserveQueue(ctx context.Context, delta int64)
 }
 
 // NewEventPublisher создает новый экземпляр EventPublisher.
-func NewEventPublisher(storage Storage, producer Producer, logger log, interval time.Duration, limit int) *EventPublisher {
+func NewEventPublisher(storage Storage, producer Producer, logger *slog.Logger, interval time.Duration, limit int, m Metrics) *EventPublisher {
 	return &EventPublisher{
 		storage:      storage,
 		producer:     producer,
 		logger:       logger,
 		pollInterval: interval,
 		eventLimit:   limit,
+		metrics:      m,
 	}
 }
 
@@ -63,20 +68,25 @@ func (p *EventPublisher) Publish(ctx context.Context) {
 	events, err := p.storage.GetEvents(ctx, p.eventLimit)
 	if err != nil {
 		if !errors.Is(err, context.Canceled) {
-			p.logger.Errorw("ошибка чтения событий", "error", err)
+			p.logger.ErrorContext(ctx, "ошибка чтения событий", "error", err)
 		}
 		return
 	}
 	for _, event := range events {
-		if err := p.producer.Send(ctx, event.AvatarID, event.EventType, event.Payload); err != nil {
+		eventCtx, err := observability.Unmarshal(ctx, event.Payload)
+		if err != nil {
+			p.logger.ErrorContext(ctx, "ошибка извлечения контекста трассировки из события", "error", err)
+		}
+		if err := p.producer.Send(eventCtx, event.AvatarID, event.EventType, event.Payload); err != nil {
 			if !errors.Is(err, context.Canceled) {
-				p.logger.Errorw("ошибка отправки события", "error", err)
+				p.logger.ErrorContext(eventCtx, "ошибка отправки события", "error", err)
 			}
 			return
 		}
-		if err := p.storage.UpdateEventStatus(ctx, event.ID); err != nil {
-			p.logger.Errorw("ошибка обновления статуса события", "error", err)
+		if err := p.storage.UpdateEventStatus(eventCtx, event.ID); err != nil {
+			p.logger.ErrorContext(eventCtx, "ошибка обновления статуса события", "error", err)
 			return
 		}
+		p.metrics.ObserveQueue(eventCtx, -1)
 	}
 }

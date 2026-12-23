@@ -7,6 +7,11 @@ import (
 	"strconv"
 
 	"github.com/IBM/sarama"
+	"github.com/dnwe/otelsarama"
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/codes"
+	"go.opentelemetry.io/otel/trace"
 
 	"github.com/danilov-go/gophprofile/internal/models"
 )
@@ -46,6 +51,16 @@ func (p *Producer) Send(ctx context.Context, key string, eventType models.EventT
 	if err := ctx.Err(); err != nil {
 		return err
 	}
+	ctx, span := otel.Tracer("gophprofile/broker").Start(ctx, "Kafka.Produce",
+		trace.WithSpanKind(trace.SpanKindProducer),
+		trace.WithAttributes(
+			attribute.String("messaging.system", "kafka"),
+			attribute.String("messaging.destination.name", p.topic),
+			attribute.String("event.type", string(eventType)),
+			attribute.String("event.key", key),
+		),
+	)
+	defer span.End()
 	msg := &sarama.ProducerMessage{
 		Topic: p.topic,
 		Key:   sarama.StringEncoder(key),
@@ -57,7 +72,12 @@ func (p *Producer) Send(ctx context.Context, key string, eventType models.EventT
 		},
 		Value: sarama.ByteEncoder(eventBytes),
 	}
+	otel.GetTextMapPropagator().Inject(ctx, otelsarama.NewProducerMessageCarrier(msg))
 	_, _, err := p.syncProducer.SendMessage(msg)
+	if err != nil {
+		span.RecordError(err)
+		span.SetStatus(codes.Error, err.Error())
+	}
 	return err
 }
 
@@ -69,6 +89,14 @@ func (p *Producer) SendToDLQ(ctx context.Context, msg *sarama.ConsumerMessage, d
 	if msg == nil {
 		return errors.New("consumer message is nil")
 	}
+	ctx, span := otel.Tracer("gophprofile/broker").Start(ctx, "Kafka.ProduceDLQ",
+		trace.WithSpanKind(trace.SpanKindProducer),
+		trace.WithAttributes(
+			attribute.String("messaging.system", "kafka"),
+			attribute.String("messaging.destination.name", p.topic),
+		),
+	)
+	defer span.End()
 	dlqErr := "unknown"
 	if dlq != nil {
 		dlqErr = dlq.Error()
@@ -91,7 +119,12 @@ func (p *Producer) SendToDLQ(ctx context.Context, msg *sarama.ConsumerMessage, d
 		Value:   sarama.ByteEncoder(msg.Value),
 		Headers: headers,
 	}
+	otel.GetTextMapPropagator().Inject(ctx, otelsarama.NewProducerMessageCarrier(dlqMsg))
 	_, _, err := p.syncProducer.SendMessage(dlqMsg)
+	if err != nil {
+		span.RecordError(err)
+		span.SetStatus(codes.Error, err.Error())
+	}
 	return err
 }
 
