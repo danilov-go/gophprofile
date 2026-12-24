@@ -1,0 +1,24 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: avatar-config
+data:
+  LOG_LEVEL: "info"
+  ADDRESS: "0.0.0.0:8080"
+  WEB_PATH: "./web/static"
+  S3_BUCKET_NAME: "avatars"
+  S3_REGION: "us-east-1"
+  S3_ENDPOINT: "http://host.docker.internal:9000"
+  S3_USE_SSL: "false"
+  KAFKA_BROKERS: "host.docker.internal:9092"
+  KAFKA_TOPIC: "avatar-events"
+  KAFKA_GROUP_ID: "avatar-workers-group"
+  POLL_INTERVAL: "1s"
+  EVENT_LIMIT: "50"
+  MAX_RETRIES: "3"
+  RETRY_DELAY: "500ms"
+  WORKER_RETRY_DELAY: "500ms"
+  OTEL_RESOURCE_ATTRIBUTES: "deployment.environment=development"
+  OTEL_EXPORTER_OTLP_ENDPOINT: "dns:///host.docker.internal:4317"
+  OTEL_EXPORTER_OTLP_INSECURE: "true"
+  OTEL_METRIC_EXPORT_INTERVAL: "15000"

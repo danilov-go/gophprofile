@@ -30,3 +30,4 @@
 /app
 .DS_Store
 plugins/
+k8s/secret.yaml
