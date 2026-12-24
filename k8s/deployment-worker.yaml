@@ -1,0 +1,34 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: avatar-worker
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: avatar-worker
+  template:
+    metadata:
+      labels:
+        app: avatar-worker
+    spec:
+      containers:
+      - name: worker
+        image: avatar-service:latest
+        imagePullPolicy: IfNotPresent
+        command: ["./worker"]
+        env:
+        - name: OTEL_SERVICE_NAME
+          value: "worker"
+        envFrom:
+        - configMapRef:
+            name: avatar-config
+        - secretRef:
+            name: avatar-secrets
+        resources:
+          requests:
+            memory: "128Mi"
+            cpu: "100m"
+          limits:
+            memory: "512Mi"
+            cpu: "500m"
