@@ -17,6 +17,8 @@ COPY --from=builder /app/worker .
 COPY --from=builder /app/web ./web/
 COPY --from=builder /app/migrations ./migrations/
 
+RUN chmod 755 /root
+
 EXPOSE 8080
 
 CMD ["./server"]

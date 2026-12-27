@@ -12,11 +12,26 @@ spec:
       labels:
         app: avatar-worker
     spec:
+      serviceAccountName: avatar-service-sa
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
       containers:
       - name: worker
         image: avatar-service:latest
         imagePullPolicy: IfNotPresent
         command: ["./worker"]
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities:
+            drop:
+            - ALL
         env:
         - name: OTEL_SERVICE_NAME
           value: "worker"

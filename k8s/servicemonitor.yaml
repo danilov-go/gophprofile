@@ -1,0 +1,15 @@
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: avatar-service
+  labels:
+    app: avatar-service
+    release: monitoring
+spec:
+  selector:
+    matchLabels:
+      app: avatar-service
+  endpoints:
+  - port: metrics
+    path: /metrics
+    interval: 30s
